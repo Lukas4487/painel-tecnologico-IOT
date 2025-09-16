@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Tecnológico de Plataformas IoT</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Futuristic & Bold (Dark Theme with Cyan Accent) -->
+    <!-- Application Structure Plan: A dashboard-style SPA is designed for easy comparison. A main navigation bar allows users to switch between detailed views for each platform (Arduino, NodeMCU, Raspberry Pi) and a comprehensive 'Compare All' view. This structure avoids a long, linear scroll, enabling users to quickly access the information they need. The 'Compare All' view acts as the landing page, providing an immediate high-level overview with a summary table and comparative charts. Clicking on a specific platform then drills down into its unique characteristics, including key specs, use-case visualizations, and programming examples. This user flow is designed to support decision-making, moving from broad comparison to specific details seamlessly. -->
+    <!-- Visualization & Content Choices: 
+        - Platform Selector (Buttons): Goal: Organize. Method: Interactive Buttons. Interaction: Click to update the entire view. Justification: Provides clear, task-oriented navigation which is superior to scrolling through a long document.
+        - Key Specs (HTML Cards): Goal: Inform. Method: Styled text cards. Interaction: Dynamically updated via JS. Justification: Presents critical data points (voltage, RAM) in a highly scannable format.
+        - Use Case Breakdown (Donut Chart - Chart.js): Goal: Compare (Proportions). Method: Donut Chart. Interaction: Updates with platform selection. Justification: Visually represents the ideal applications for each board, making their primary purpose immediately obvious.
+        - Technical Comparison (Grouped Bar Chart - Chart.js): Goal: Compare (Values). Method: Grouped Bar Chart. Justification: The most effective way to compare disparate numerical values like RAM and processor speed side-by-side, highlighting the vast differences in capability.
+        - Feature Table (HTML Table): Goal: Organize. Method: Styled Table. Justification: Provides a structured, direct comparison of qualitative and quantitative features for the 'Compare All' view. 
+        - CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.05) 1px, transparent 0);
+            background-size: 20px 20px;
+        }
+        .header-glass {
+            background-color: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+        }
+        .nav-btn {
+            transition: all 0.3s ease;
+            border-bottom: 4px solid transparent;
+            color: #94a3b8;
+        }
+        .nav-btn.active, .nav-btn:hover {
+            color: #ffffff;
+            border-bottom-color: #22d3ee;
+            text-shadow: 0 0 8px rgba(34, 211, 238, 0.7);
+        }
+        .card {
+            background-color: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(10px);
+            border-radius: 0.75rem;
+            border: 1px solid rgba(51, 65, 85, 0.7);
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            border-color: #22d3ee;
+            box-shadow: 0 0 20px rgba(34, 211, 238, 0.2);
+        }
+        .stat-card {
+            background-color: #1e293b;
+        }
+        .code-block {
+            background-color: #020617;
+            color: #a5f3fc;
+            border: 1px solid #334155;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 320px;
+            max-height: 400px;
+        }
+        .accent-text {
+            color: #67e8f9;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .content-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="header-glass sticky top-0 z-10">
+        <div class="container mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center">
+            <h1 class="text-3xl font-bold">
+                <span class="accent-text">IoT</span>: Painel de Plataformas
+            </h1>
+            <nav id="nav-menu" class="flex space-x-4 md:space-x-6 mt-4 sm:mt-0">
+                <button data-platform="compare" class="nav-btn text-lg font-semibold py-2 px-3">Comparar Todos</button>
+                <button data-platform="arduino" class="nav-btn text-lg font-semibold py-2 px-3">Arduino</button>
+                <button data-platform="nodemcu" class="nav-btn text-lg font-semibold py-2 px-3">NodeMCU</button>
+                <button data-platform="raspberrypi" class="nav-btn text-lg font-semibold py-2 px-3">Raspberry Pi</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 md:p-8">
+        
+        <div id="welcome-message" class="text-center mb-8">
+             <h2 class="text-4xl font-bold mb-2">Análise de Plataformas <span class="accent-text">IoT</span></h2>
+             <p class="text-lg text-slate-300 max-w-3xl mx-auto">Navegue pelas plataformas para uma análise detalhada ou inicie pela comparação para identificar a tecnologia ideal para seu sistema embarcado.</p>
+        </div>
+        
+        <div id="content-container">
+        </div>
+
+    </main>
+
+    <footer class="bg-slate-900/50 border-t border-slate-800 mt-12 py-6">
+        <div class="container mx-auto text-center text-slate-400">
+            <p>&copy; 2025 Painel Tecnológico de Plataformas IoT. Gerado para fins educacionais.</p>
+        </div>
+    </footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+    const chartTextColor = '#e2e8f0';
+    const chartGridColor = 'rgba(255, 255, 255, 0.1)';
+
+    const platformData = {
+        arduino: {
+            title: '🔌 Arduino: O Ponto de Ignição para Eletrônica',
+            description: 'Uma plataforma open-source de hardware e software, projetada para máxima acessibilidade. É o ponto de partida ideal para incursões no universo da eletrônica e IoT, otimizado para prototipagem rápida e aprendizado prático.',
+            specs: {
+                '⚙️ Tipo': 'Microcontrolador',
+                '💾 Sist. Operacional': 'Nenhum (executa um "sketch")',
+                '🔗 Conectividade': 'Nenhuma (requer Shields)',
+                '⚡ Tensão': '5V',
+                '🎯 Uso Principal': 'Controle de hardware'
+            },
+            useCaseChart: {
+                labels: ['Aprendizado', 'Prototipagem Rápida', 'Controle de Hardware', 'Arte Interativa'],
+                data: [40, 25, 25, 10],
+                title: 'Casos de Uso do Arduino'
+            },
+            programming: {
+                language: 'C/C++ (Linguagem Arduino)',
+                description: 'A programação é feita na IDE Arduino usando uma linguagem baseada em C++. A estrutura do código é dividida em duas funções principais: `setup()` para configurações iniciais e `loop()` para a lógica principal que é executada repetidamente.',
+                code: `void setup() {
+  pinMode(LED_BUILTIN, OUTPUT); // Configura o pino do LED
+}
+
+void loop() {
+  digitalWrite(LED_BUILTIN, HIGH);  // Liga o LED
+  delay(1000);                      // Espera 1 segundo
+  digitalWrite(LED_BUILTIN, LOW);   // Desliga o LED
+  delay(1000);                      // Espera 1 segundo
+}`,
+                pythonIntegration: {
+                    title: 'Integração com Python via `pySerial`',
+                    description: 'O Arduino pode ser controlado por um script Python rodando em um computador. A comunicação ocorre pela porta serial (USB), onde o Python envia comandos e o Arduino os executa. Ideal para combinar o poder de processamento do Python com o controle de hardware do Arduino.',
+                    code: `import serial
+import time
+
+# Tente encontrar a porta correta para o seu sistema
+try:
+    arduino = serial.Serial('COM3', 9600) 
+    time.sleep(2) # Espera a conexão serial estabilizar
+
+    arduino.write(b'1') # Envia o byte '1' para ligar o LED
+    print(">> LED Ligado")
+    time.sleep(1)
+    
+    arduino.write(b'0') # Envia o byte '0' para desligar
+    print(">> LED Desligado")
+    
+    arduino.close()
+except serial.SerialException:
+    print("ERRO: Arduino não localizado na porta COM3.")`
+                }
+            }
+        },
+        nodemcu: {
+            title: '📶 NodeMCU (ESP8266): IoT Conectada e de Baixo Custo',
+            description: 'Baseado no microcontrolador ESP8266, o NodeMCU é a escolha ideal para projetos de Internet das Coisas (IoT). Sua principal característica é o Wi-Fi integrado, permitindo que seus projetos se conectem à internet de forma barata e eficiente.',
+            specs: {
+                '⚙️ Tipo': 'Microcontrolador com Wi-Fi',
+                '💾 Sist. Operacional': 'Nenhum (executa firmware)',
+                '🔗 Conectividade': 'Wi-Fi Integrado',
+                '⚡ Tensão': '3.3V (Cuidado!)',
+                '🎯 Uso Principal': 'Projetos de IoT'
+            },
+            useCaseChart: {
+                labels: ['Sensores Conectados', 'Automação Residencial', 'Coleta de Dados Remota', 'Projetos a Bateria'],
+                data: [45, 30, 20, 5],
+                title: 'Casos de Uso do NodeMCU'
+            },
+            programming: {
+                language: 'MicroPython, Lua, ou C/C++ (via IDE Arduino)',
+                description: 'Embora possa ser programado com a IDE Arduino, seu grande potencial é desbloqueado com o MicroPython, uma versão otimizada de Python para microcontroladores. O código é gravado e executado diretamente na placa, tornando-a autônoma.',
+                code: `from machine import Pin
+import time
+
+led = Pin(2, Pin.OUT) # GPIO2 é o LED interno no NodeMCU
+
+while True:
+    led.on()  # Liga o LED (lógica invertida)
+    time.sleep(1)
+    led.off() # Desliga o LED (lógica invertida)
+    time.sleep(1)`,
+                pythonIntegration: {
+                    title: 'Programação Nativa com MicroPython',
+                    description: 'Diferente do Arduino, o NodeMCU pode executar código Python (MicroPython) diretamente. Isso elimina a necessidade de um computador intermediário, tornando o dispositivo completamente autônomo e ideal para aplicações IoT distribuídas.',
+                    code: `# Este código roda diretamente na placa NodeMCU.
+# Conecta a uma rede Wi-Fi e envia dados (exemplo).
+import network
+import time
+
+ssid = 'NOME_DA_SUA_REDE'
+password = 'SENHA_DA_SUA_REDE'
+
+station = network.WLAN(network.STA_IF)
+station.active(True)
+station.connect(ssid, password)
+
+while not station.isconnected():
+    print("Conectando ao WiFi...")
+    time.sleep(1)
+
+print('Conexão bem-sucedida:', station.ifconfig())`
+                }
+            }
+        },
+        raspberrypi: {
+            title: '💻 Raspberry Pi: Um Computador Completo em Miniatura',
+            description: 'O Raspberry Pi não é um microcontrolador, mas um Computador de Placa Única (SBC). Ele roda um sistema operacional completo (Linux) e pode realizar tarefas complexas, desde navegar na internet até processamento de vídeo e IA.',
+            specs: {
+                '⚙️ Tipo': 'Computador de Placa Única (SBC)',
+                '💾 Sist. Operacional': 'Linux (Raspberry Pi OS)',
+                '🔗 Conectividade': 'Wi-Fi, Bluetooth, Ethernet, USB, HDMI',
+                '⚡ Tensão': '5V (via USB-C)',
+                '🎯 Uso Principal': 'Aplicações complexas'
+            },
+            useCaseChart: {
+                labels: ['Servidor Web/Mídia', 'Processamento de Imagem/IA', 'Desktop Básico', 'Automação Avançada', 'Emulação de Jogos'],
+                data: [30, 25, 15, 20, 10],
+                title: 'Casos de Uso do Raspberry Pi'
+            },
+            programming: {
+                language: 'Python (padrão) e qualquer outra linguagem de alto nível',
+                description: 'Python já vem pré-instalado e é a linguagem de fato da plataforma. Você tem acesso a todo o ecossistema de bibliotecas Python (NumPy, OpenCV, TensorFlow, etc.), permitindo o desenvolvimento de aplicações robustas.',
+                code: `# Exemplo de script Python para controlar um LED via GPIO
+import RPi.GPIO as GPIO
+import time
+
+GPIO.setmode(GPIO.BCM) # Usa a numeração de pinos BCM
+led_pin = 18
+GPIO.setup(led_pin, GPIO.OUT)
+
+try:
+    while True:
+        GPIO.output(led_pin, GPIO.HIGH) # Liga o LED
+        time.sleep(1)
+        GPIO.output(led_pin, GPIO.LOW)  # Desliga o LED
+        time.sleep(1)
+finally:
+    GPIO.cleanup() # Limpa a configuração dos pinos`,
+                pythonIntegration: {
+                    title: 'Poder Total com Python Padrão',
+                    description: 'No Raspberry Pi, você usa a versão completa do Python. Isso abre portas para projetos que exigem processamento pesado, bibliotecas científicas, frameworks web como Flask ou Django, e interação com câmeras e múltiplos dispositivos USB.',
+                    code: `# Exemplo de um servidor web simples com Flask
+# para controlar o LED remotamente.
+# Instale com: pip install Flask RPi.GPIO
+
+from flask import Flask
+import RPi.GPIO as GPIO
+
+app = Flask(__name__)
+led_pin = 18
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(led_pin, GPIO.OUT)
+
+@app.route('/liga')
+def liga():
+    GPIO.output(led_pin, GPIO.HIGH)
+    return "LED ativado!"
+
+@app.route('/desliga')
+def desliga():
+    GPIO.output(led_pin, GPIO.LOW)
+    return "LED desativado!"
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=80)`
+                }
+            }
+        },
+        compare: {
+            title: 'Comparativo de Plataformas IoT',
+            description: 'Cada plataforma tem seus pontos fortes. O Arduino brilha na simplicidade e no controle direto de hardware. O NodeMCU é o campeão de custo-benefício para projetos conectados. O Raspberry Pi é a potência necessária para tarefas computacionais complexas. Use esta seção para decidir qual é a melhor para você.',
+        }
+    };
+    
+    const navMenu = document.getElementById('nav-menu');
+    const contentContainer = document.getElementById('content-container');
+    const welcomeMessage = document.getElementById('welcome-message');
+    let currentCharts = {};
+
+    const clearContent = () => {
+        contentContainer.innerHTML = '';
+        Object.values(currentCharts).forEach(chart => chart.destroy());
+        currentCharts = {};
+    };
+
+    const createSinglePlatformView = (platform) => {
+        const data = platformData[platform];
+        welcomeMessage.classList.add('hidden');
+        
+        let content = `
+            <section id="${platform}-view" class="space-y-8 md:space-y-12">
+                <div class="text-center">
+                    <h2 class="text-4xl font-bold mb-2 text-white">${data.title}</h2>
+                    <p class="text-lg text-slate-300 max-w-3xl mx-auto">${data.description}</p>
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-center">
+                    ${Object.entries(data.specs).map(([key, value]) => `
+                        <div class="card stat-card p-4">
+                            <h3 class="font-semibold text-sm text-slate-300">${key}</h3>
+                            <p class="font-bold text-lg accent-text">${value}</p>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+                    <div class="card p-6">
+                        <h3 class="text-2xl font-bold mb-4 text-center text-white">${data.useCaseChart.title}</h3>
+                        <div class="chart-container">
+                            <canvas id="${platform}-usecase-chart"></canvas>
+                        </div>
+                    </div>
+                    <div class="card p-6">
+                        <h3 class="text-2xl font-bold mb-2 text-white">${data.programming.language}</h3>
+                        <p class="text-slate-400 mb-4">${data.programming.description}</p>
+                        <div class="code-block">${data.programming.code}</div>
+                    </div>
+                </div>
+                <div class="card p-6">
+                     <h3 class="text-2xl font-bold mb-2 text-white">${data.programming.pythonIntegration.title}</h3>
+                     <p class="text-slate-400 mb-4">${data.programming.pythonIntegration.description}</p>
+                     <div class="code-block">${data.programming.pythonIntegration.code}</div>
+                </div>
+            </section>
+        `;
+        
+        contentContainer.innerHTML = content;
+        renderDonutChart(`${platform}-usecase-chart`, data.useCaseChart.labels, data.useCaseChart.data);
+    };
+    
+    const createCompareView = () => {
+        welcomeMessage.classList.remove('hidden');
+        let content = `
+            <section id="compare-view" class="space-y-8 md:space-y-12">
+                <div class="card p-6 overflow-x-auto">
+                    <h3 class="text-2xl font-bold mb-4 text-center text-white">Tabela Comparativa Rápida</h3>
+                    <table class="w-full text-left">
+                        <thead class="border-b border-slate-600">
+                            <tr>
+                                <th class="p-3 font-semibold text-white">Característica</th>
+                                <th class="p-3 font-semibold accent-text">Arduino</th>
+                                <th class="p-3 font-semibold accent-text">NodeMCU</th>
+                                <th class="p-3 font-semibold accent-text">Raspberry Pi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-slate-300">
+                            <tr class="border-b border-slate-700"><td class="p-3 font-medium">Tipo</td><td class="p-3">Microcontrolador</td><td class="p-3">Microcontrolador com Wi-Fi</td><td class="p-3">Computador de Placa Única</td></tr>
+                            <tr class="border-b border-slate-700"><td class="p-3 font-medium">Sist. Operacional</td><td class="p-3">Nenhum</td><td class="p-3">Nenhum</td><td class="p-3">Linux (Raspberry Pi OS)</td></tr>
+                            <tr class="border-b border-slate-700"><td class="p-3 font-medium">Conectividade</td><td class="p-3">Requer Shields</td><td class="p-3">Wi-Fi Integrado</td><td class="p-3">Wi-Fi, Bluetooth, Ethernet, USB</td></tr>
+                            <tr class="border-b border-slate-700"><td class="p-3 font-medium">Linguagem Principal</td><td class="p-3">C/C++</td><td class="p-3">MicroPython/Lua</td><td class="p-3">Python</td></tr>
+                            <tr class="border-b border-slate-700"><td class="p-3 font-medium">Complexidade</td><td class="p-3">Simples</td><td class="p-3">Intermediário</td><td class="p-3">Avançado</td></tr>
+                            <tr class="border-b border-slate-700"><td class="p-3 font-medium">Consumo de Energia</td><td class="p-3">Muito Baixo</td><td class="p-3">Baixo</td><td class="p-3">Alto</td></tr>
+                            <tr><td class="p-3 font-medium">Custo</td><td class="p-3">Baixo</td><td class="p-3">Muito Baixo</td><td class="p-3">Médio</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+                     <div class="card p-6">
+                        <h3 class="text-2xl font-bold mb-4 text-center text-white">Comparativo de Especificações</h3>
+                        <div class="chart-container"><canvas id="specs-compare-chart"></canvas></div>
+                        <p class="text-sm text-center text-slate-500 mt-2">Valores de RAM e Clock são representativos. Eixo X em escala logarítmica.</p>
+                     </div>
+                     <div class="card p-6">
+                         <h3 class="text-2xl font-bold mb-4 text-center text-white">Quando Usar Cada Um?</h3>
+                         <div class="space-y-4">
+                             <div><h4 class="font-bold text-lg accent-text">Use Arduino se...</h4><p class="text-slate-400">...você está começando, o projeto é simples, focado em hardware e o consumo de energia é crítico.</p></div>
+                             <div><h4 class="font-bold text-lg accent-text">Use NodeMCU se...</h4><p class="text-slate-400">...seu projeto precisa se conectar à internet, você prefere programar em MicroPython e o custo é um fator decisivo.</p></div>
+                             <div><h4 class="font-bold text-lg accent-text">Use Raspberry Pi se...</h4><p class="text-slate-400">...seu projeto exige alto processamento, um sistema operacional, múltiplas tarefas ou o uso de bibliotecas Python complexas.</p></div>
+                         </div>
+                     </div>
+                </div>
+            </section>
+        `;
+        contentContainer.innerHTML = content;
+        renderBarChart('specs-compare-chart');
+    };
+
+    const updateView = (platform) => {
+        clearContent();
+        if (platform === 'compare') {
+            createCompareView();
+        } else {
+            createSinglePlatformView(platform);
+        }
+        contentContainer.classList.remove('content-fade-in');
+        void contentContainer.offsetWidth; 
+        contentContainer.classList.add('content-fade-in');
+
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.platform === platform);
+        });
+    };
+
+    const renderDonutChart = (canvasId, labels, data) => {
+        const ctx = document.getElementById(canvasId).getContext('2d');
+        currentCharts[canvasId] = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Distribuição de Uso',
+                    data: data,
+                    backgroundColor: ['#22d3ee', '#0e7490', '#155e75', '#0891b2'],
+                    borderColor: '#1e293b',
+                    borderWidth: 4
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: chartTextColor }},
+                    tooltip: {
+                        callbacks: {
+                           title: (tooltipItems) => {
+                               const item = tooltipItems[0];
+                               let label = item.chart.data.labels[item.dataIndex];
+                               return Array.isArray(label) ? label.join(' ') : label;
+                           }
+                       }
+                   }
+                }
+            }
+        });
+    };
+    
+    const renderBarChart = (canvasId) => {
+        const ctx = document.getElementById(canvasId).getContext('2d');
+        currentCharts[canvasId] = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['RAM (MB)', 'Clock (MHz)', 'Tensão (V)'],
+                datasets: [
+                    { label: 'Arduino Uno', data: [0.002, 16, 5], backgroundColor: '#0e7490' },
+                    { label: 'NodeMCU', data: [0.128, 80, 3.3], backgroundColor: '#0891b2' },
+                    { label: 'Raspberry Pi 4', data: [4096, 1500, 5], backgroundColor: '#22d3ee' }
+                ]
+            },
+            options: {
+                indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'logarithmic',
+                        title: { display: true, text: 'Valor (Escala Logarítmica)', color: '#94a3b8' },
+                        ticks: { color: chartTextColor },
+                        grid: { color: chartGridColor }
+                    },
+                    y: {
+                        ticks: { color: chartTextColor },
+                        grid: { color: chartGridColor }
+                    }
+                },
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: chartTextColor }},
+                    tooltip: {
+                         callbacks: {
+                            title: (tooltipItems) => {
+                                const item = tooltipItems[0];
+                                let label = item.chart.data.labels[item.dataIndex];
+                                return Array.isArray(label) ? label.join(' ') : label;
+                            }
+                        }
+                    },
+                }
+            }
+        });
+    };
+
+    navMenu.addEventListener('click', (e) => {
+        if (e.target.tagName === 'BUTTON') {
+            updateView(e.target.dataset.platform);
+        }
+    });
+
+    updateView('compare');
+});
+</script>
+</body>
+</html>
